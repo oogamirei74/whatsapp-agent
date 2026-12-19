@@ -1,0 +1,509 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>WhatsApp Agent Dashboard</title>
+  <script src="/socket.io/socket.io.js"></script>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: 'Segoe UI', sans-serif; background: #0f0f0f; color: #e0e0e0; min-height: 100vh; }
+
+    header {
+      background: #1a1a1a;
+      border-bottom: 1px solid #2a2a2a;
+      padding: 16px 24px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    header h1 { color: #25d366; font-size: 20px; }
+    .header-right { display: flex; align-items: center; gap: 16px; }
+    #waStatus { font-size: 13px; padding: 5px 12px; border-radius: 20px; background: #2a2a2a; }
+    .status-ready { background: #1a3a2a !important; color: #25d366 !important; }
+    .status-disconnected { background: #3a1a1a !important; color: #ff4444 !important; }
+    .logout { color: #888; font-size: 13px; text-decoration: none; }
+    .logout:hover { color: #fff; }
+
+    .container { max-width: 1100px; margin: 0 auto; padding: 24px; }
+
+    /* QR Section */
+    #qrSection {
+      background: #1a1a1a;
+      border: 1px solid #2a2a2a;
+      border-radius: 16px;
+      padding: 32px;
+      text-align: center;
+      margin-bottom: 24px;
+    }
+    #qrSection h2 { color: #25d366; margin-bottom: 8px; }
+    #qrSection p { color: #888; font-size: 14px; margin-bottom: 20px; }
+    #qrImage { width: 220px; height: 220px; border-radius: 12px; }
+
+    /* Grid */
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+    @media (max-width: 700px) { .grid { grid-template-columns: 1fr; } }
+
+    .card {
+      background: #1a1a1a;
+      border: 1px solid #2a2a2a;
+      border-radius: 16px;
+      padding: 24px;
+    }
+    .card h2 { font-size: 16px; color: #fff; margin-bottom: 16px; display: flex; align-items: center; gap: 8px; }
+
+    input, select, textarea {
+      width: 100%;
+      padding: 10px 14px;
+      background: #2a2a2a;
+      border: 1px solid #333;
+      border-radius: 8px;
+      color: #fff;
+      font-size: 14px;
+      margin-bottom: 10px;
+      outline: none;
+    }
+    input:focus, select:focus, textarea:focus { border-color: #25d366; }
+    textarea { resize: vertical; min-height: 80px; }
+
+    .btn {
+      padding: 10px 20px;
+      border: none;
+      border-radius: 8px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      width: 100%;
+      margin-top: 4px;
+    }
+    .btn-green { background: #25d366; color: #000; }
+    .btn-green:hover { background: #20ba5a; }
+    .btn-red { background: #ff4444; color: #fff; }
+    .btn-red:hover { background: #cc3333; }
+    .btn-gray { background: #2a2a2a; color: #ccc; border: 1px solid #333; }
+    .btn-gray:hover { background: #333; }
+
+    /* Toggle */
+    .toggle-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+    .toggle-label { font-size: 14px; color: #ccc; }
+    .toggle { position: relative; width: 50px; height: 26px; }
+    .toggle input { opacity: 0; width: 0; height: 0; }
+    .slider {
+      position: absolute; inset: 0;
+      background: #333; border-radius: 26px; cursor: pointer; transition: 0.3s;
+    }
+    .slider:before {
+      content: ''; position: absolute;
+      width: 20px; height: 20px; left: 3px; bottom: 3px;
+      background: white; border-radius: 50%; transition: 0.3s;
+    }
+    input:checked + .slider { background: #25d366; }
+    input:checked + .slider:before { transform: translateX(24px); }
+
+    /* Messages feed */
+    #messagesFeed {
+      max-height: 280px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .msg-item {
+      background: #2a2a2a;
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-size: 13px;
+    }
+    .msg-name { color: #25d366; font-weight: 600; margin-bottom: 2px; }
+    .msg-body { color: #ccc; }
+    .msg-time { color: #555; font-size: 11px; margin-top: 2px; }
+
+    /* Contacts info */
+    #contactsInfo { font-size: 13px; color: #888; margin-bottom: 10px; }
+    #contactsInfo span { color: #25d366; font-weight: 600; }
+
+    /* Bulk progress */
+    #bulkLog {
+      max-height: 120px;
+      overflow-y: auto;
+      font-size: 12px;
+      color: #888;
+      margin-top: 10px;
+      background: #111;
+      border-radius: 8px;
+      padding: 8px;
+      display: none;
+    }
+
+    /* Schedules list */
+    #schedulesList { margin-top: 12px; display: flex; flex-direction: column; gap: 8px; }
+    .schedule-item {
+      background: #2a2a2a;
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-size: 13px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .schedule-info { color: #ccc; }
+    .schedule-time { color: #25d366; font-size: 12px; }
+    .cancel-btn { background: none; border: none; color: #ff4444; cursor: pointer; font-size: 18px; }
+
+    .toast {
+      position: fixed; bottom: 24px; right: 24px;
+      background: #1a1a1a; border: 1px solid #333;
+      border-radius: 10px; padding: 12px 20px;
+      font-size: 14px; color: #fff;
+      opacity: 0; transition: opacity 0.3s;
+      z-index: 999;
+    }
+    .toast.show { opacity: 1; }
+    .toast.success { border-color: #25d366; color: #25d366; }
+    .toast.error { border-color: #ff4444; color: #ff4444; }
+
+    .full-width { grid-column: 1 / -1; }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>📲 WhatsApp Agent</h1>
+  <div class="header-right">
+    <span id="waStatus">⏳ Connecting...</span>
+    <a href="/logout" class="logout">Logout →</a>
+  </div>
+</header>
+
+<div class="container">
+
+  <!-- QR Section -->
+  <div id="qrSection">
+    <h2>📱 Scan QR Code</h2>
+    <p>Open WhatsApp on your phone → Linked Devices → Link a Device → Scan</p>
+    <div id="qrContainer">
+      <p style="color:#555;">Waiting for QR code...</p>
+    </div>
+  </div>
+
+  <div class="grid">
+
+    <!-- Auto Reply Toggle -->
+    <div class="card">
+      <h2>🤖 Auto Reply</h2>
+      <div class="toggle-row">
+        <span class="toggle-label">Enable auto reply to incoming messages</span>
+        <label class="toggle">
+          <input type="checkbox" id="autoReplyToggle" checked onchange="toggleAutoReply()">
+          <span class="slider"></span>
+        </label>
+      </div>
+      <p style="font-size:13px;color:#666;">When ON — preset rules and AI will reply automatically. When OFF — messages are still shown below but no replies are sent.</p>
+    </div>
+
+    <!-- Send Manual Message -->
+    <div class="card">
+      <h2>📤 Send Message</h2>
+      <input type="text" id="sendNumber" placeholder="Number with country code (e.g. 8801XXXXXXXXX)" />
+      <textarea id="sendMessage" placeholder="Type your message..."></textarea>
+      <button class="btn btn-green" onclick="sendManual()">Send Message</button>
+    </div>
+
+    <!-- Contacts & Bulk Send -->
+    <div class="card">
+      <h2>📁 Contacts & Bulk Send</h2>
+      <p id="contactsInfo">Contacts loaded: <span id="contactCount">0</span></p>
+      <input type="file" id="excelFile" accept=".xlsx" />
+      <button class="btn btn-gray" onclick="uploadContacts()">Upload Excel</button>
+      <textarea id="bulkMessage" placeholder="Message to send to all contacts..." style="margin-top:10px;"></textarea>
+      <button class="btn btn-green" onclick="bulkSend()">Send to All Contacts</button>
+      <div id="bulkLog"></div>
+    </div>
+
+    <!-- Schedule Message -->
+    <div class="card">
+      <h2>📅 Schedule Message</h2>
+      <select id="scheduleType">
+        <option value="single">Single Contact</option>
+        <option value="bulk">All Excel Contacts</option>
+      </select>
+      <div id="scheduleNumberRow">
+        <input type="text" id="scheduleNumber" placeholder="Number with country code" />
+      </div>
+      <textarea id="scheduleMessage" placeholder="Message to schedule..."></textarea>
+      <input type="datetime-local" id="scheduleDateTime" />
+      <button class="btn btn-green" onclick="scheduleMessage()">Schedule Message</button>
+    </div>
+
+    <!-- Scheduled Jobs -->
+    <div class="card">
+      <h2>⏰ Scheduled Messages</h2>
+      <div id="schedulesList">
+        <p style="color:#555;font-size:13px;">No scheduled messages.</p>
+      </div>
+    </div>
+
+    <!-- Live Messages Feed -->
+    <div class="card">
+      <h2>💬 Incoming Messages</h2>
+      <div id="messagesFeed">
+        <p style="color:#555;font-size:13px;">No messages yet.</p>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- Toast -->
+<div class="toast" id="toast"></div>
+
+<script>
+  const socket = io();
+
+  // Messages and contact names come from other people, so never insert them as HTML
+  function esc(value) {
+    return String(value ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+  }
+
+  // Show/hide number field based on schedule type
+  document.getElementById('scheduleType').addEventListener('change', (e) => {
+    document.getElementById('scheduleNumberRow').style.display =
+      e.target.value === 'single' ? 'block' : 'none';
+  });
+
+  // Socket events
+  socket.on('qr', (qrImage) => {
+    document.getElementById('qrContainer').innerHTML =
+      `<img id="qrImage" src="${qrImage}" alt="QR Code" />`;
+  });
+
+  socket.on('ready', () => {
+    document.getElementById('qrSection').style.display = 'none';
+    const el = document.getElementById('waStatus');
+    el.textContent = '✅ Connected';
+    el.className = 'status-ready';
+    loadSchedules();
+  });
+
+  socket.on('disconnected', () => {
+    document.getElementById('qrSection').style.display = 'block';
+    const el = document.getElementById('waStatus');
+    el.textContent = '❌ Disconnected';
+    el.className = 'status-disconnected';
+  });
+
+  socket.on('autoReplyStatus', (status) => {
+    document.getElementById('autoReplyToggle').checked = status;
+  });
+
+socket.on('newMessage', (msg) => {
+    const feed = document.getElementById('messagesFeed');
+    const placeholder = feed.querySelector('p');
+    if (placeholder) placeholder.remove();
+    const div = document.createElement('div');
+    div.className = 'msg-item';
+    div.innerHTML = `
+      <div class="msg-name">${esc(msg.from)}</div>
+      <div class="msg-body">${esc(msg.body)}</div>
+      <div class="msg-time">${esc(msg.time)}</div>
+      <div class="reply-row" id="reply-row-${esc(msg.chatId)}" style="display:none; margin-top:8px;">
+        <input type="text" class="reply-input" placeholder="Type reply..." style="margin-bottom:6px;" />
+        <button class="btn btn-green" style="padding:7px;" onclick="sendReply('${esc(msg.chatId)}', this)">Send Reply</button>
+      </div>
+      <button class="btn btn-gray" style="padding:5px 10px; margin-top:6px; font-size:12px;" onclick="toggleReply('${esc(msg.chatId)}')">💬 Reply</button>
+    `;
+    feed.prepend(div);
+  });
+
+  socket.on('bulkProgress', ({ name, number, status }) => {
+    const log = document.getElementById('bulkLog');
+    log.style.display = 'block';
+    const icon = status === 'sent' ? '✅' : '❌';
+    log.innerHTML += `<div>${icon} ${esc(name)} (${esc(number)})</div>`;
+    log.scrollTop = log.scrollHeight;
+  });
+
+  socket.on('bulkDone', () => {
+    showToast('🎉 Bulk send complete!', 'success');
+  });
+
+  socket.on('scheduledSent', ({ jobId }) => {
+    showToast('✅ Scheduled message sent!', 'success');
+    loadSchedules();
+  });
+
+  // Load initial status
+  fetch('/api/status').then(r => r.json()).then(data => {
+    document.getElementById('autoReplyToggle').checked = data.autoReply;
+    document.getElementById('contactCount').textContent = data.contacts;
+
+    // Check if WhatsApp already connected
+    if (data.whatsappReady) {
+      document.getElementById('qrSection').style.display = 'none';
+      const el = document.getElementById('waStatus');
+      el.textContent = '✅ Connected';
+      el.className = 'status-ready';
+    }
+
+    if (data.messages.length > 0) {
+      const feed = document.getElementById('messagesFeed');
+      feed.innerHTML = '';
+      data.messages.reverse().forEach(msg => {
+        const div = document.createElement('div');
+        div.className = 'msg-item';
+        div.innerHTML = `<div class="msg-name">${esc(msg.from)}</div><div class="msg-body">${esc(msg.body)}</div><div class="msg-time">${esc(msg.time)}</div>`;
+        feed.appendChild(div);
+      });
+    }
+  });
+
+  // Toggle auto reply
+  function toggleAutoReply() {
+    fetch('/api/toggle-reply', { method: 'POST' })
+      .then(r => r.json())
+      .then(data => showToast(data.autoReply ? '✅ Auto reply ON' : '⛔ Auto reply OFF', 'success'));
+  }
+
+  // Send manual message
+  function sendManual() {
+    const number = document.getElementById('sendNumber').value.trim();
+    const message = document.getElementById('sendMessage').value.trim();
+    if (!number || !message) return showToast('Fill in number and message!', 'error');
+    fetch('/api/send', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ number, message })
+    }).then(r => r.json()).then(data => {
+      if (data.success) {
+        showToast('✅ Message sent!', 'success');
+        document.getElementById('sendMessage').value = '';
+      } else {
+        showToast('❌ Failed: ' + data.error, 'error');
+      }
+    });
+  }
+
+  // Upload contacts
+  function uploadContacts() {
+    const file = document.getElementById('excelFile').files[0];
+    if (!file) return showToast('Select an Excel file first!', 'error');
+    const formData = new FormData();
+    formData.append('file', file);
+    fetch('/api/upload-contacts', { method: 'POST', body: formData })
+      .then(r => r.json()).then(data => {
+        if (data.success) {
+          document.getElementById('contactCount').textContent = data.count;
+          showToast(`✅ ${data.count} contacts loaded!`, 'success');
+        } else {
+          showToast('❌ Error: ' + data.error, 'error');
+        }
+      });
+  }
+
+  // Bulk send
+  function bulkSend() {
+    const message = document.getElementById('bulkMessage').value.trim();
+    if (!message) return showToast('Enter a message!', 'error');
+    document.getElementById('bulkLog').innerHTML = '';
+    fetch('/api/bulk-send', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message })
+    }).then(r => r.json()).then(data => {
+      if (data.success) {
+        showToast(`📤 Sending to ${data.count} contacts...`, 'success');
+      } else {
+        showToast('❌ ' + data.error, 'error');
+      }
+    });
+  }
+
+  // Schedule message
+  function scheduleMessage() {
+    const type = document.getElementById('scheduleType').value;
+    const number = document.getElementById('scheduleNumber').value.trim();
+    const message = document.getElementById('scheduleMessage').value.trim();
+    const datetime = document.getElementById('scheduleDateTime').value;
+    if (!message || !datetime) return showToast('Fill in all fields!', 'error');
+    if (type === 'single' && !number) return showToast('Enter a number!', 'error');
+    fetch('/api/schedule', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ number, message, datetime, type })
+    }).then(r => r.json()).then(data => {
+      if (data.success) {
+        showToast('✅ Message scheduled!', 'success');
+        document.getElementById('scheduleMessage').value = '';
+        loadSchedules();
+      } else {
+        showToast('❌ ' + data.error, 'error');
+      }
+    });
+  }
+
+  // Load scheduled jobs
+  function loadSchedules() {
+    fetch('/api/schedules').then(r => r.json()).then(data => {
+      const list = document.getElementById('schedulesList');
+      if (data.length === 0) {
+        list.innerHTML = '<p style="color:#555;font-size:13px;">No scheduled messages.</p>';
+        return;
+      }
+      list.innerHTML = data.map(job => `
+        <div class="schedule-item">
+          <div class="schedule-info">
+            <div>${job.type === 'bulk' ? '📁 Bulk send' : '📤 To: ' + esc(job.number)}</div>
+            <div style="color:#888;font-size:12px;">${esc(job.message.substring(0, 40))}${job.message.length > 40 ? '...' : ''}</div>
+            <div class="schedule-time">⏰ ${new Date(job.datetime).toLocaleString()}</div>
+          </div>
+          <button class="cancel-btn" onclick="cancelSchedule('${esc(job.jobId)}')">✕</button>
+        </div>
+      `).join('');
+    });
+  }
+
+  // Cancel scheduled job
+  function cancelSchedule(jobId) {
+    fetch(`/api/schedule/${jobId}`, { method: 'DELETE' })
+      .then(r => r.json()).then(() => {
+        showToast('🗑️ Schedule cancelled', 'success');
+        loadSchedules();
+      });
+  }
+
+  // Toast notification
+  function showToast(msg, type = '') {
+    const toast = document.getElementById('toast');
+    toast.textContent = msg;
+    toast.className = `toast show ${type}`;
+    setTimeout(() => toast.className = 'toast', 3000);
+  }
+
+  loadSchedules();
+
+  function toggleReply(chatId) {
+    const row = document.getElementById(`reply-row-${chatId}`);
+    row.style.display = row.style.display === 'none' ? 'block' : 'none';
+  }
+
+  function sendReply(chatId, btn) {
+    const input = btn.previousElementSibling;
+    const message = input.value.trim();
+    if (!message) return showToast('Type a message first!', 'error');
+    fetch('/api/send-reply', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ chatId, message })
+    }).then(r => r.json()).then(data => {
+      if (data.success) {
+        showToast('✅ Reply sent!', 'success');
+        input.value = '';
+        document.getElementById(`reply-row-${chatId}`).style.display = 'none';
+      } else {
+        showToast('❌ Failed: ' + data.error, 'error');
+      }
+    });
+  }
+</script>
+</body>
+</html>
